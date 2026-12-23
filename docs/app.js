@@ -486,8 +486,7 @@
       else if (free.length) part.push(item);
       else other.push(item);
     });
-    var byLoad = function (a, b) { return a.n - b.n || a.s.name.localeCompare(b.s.name); };
-    full.sort(byLoad); part.sort(byLoad); other.sort(function (a, b) { return a.s.name.localeCompare(b.s.name); });
+    // No sorting here: each group keeps the preference order, which is the row order in the Sheet's Staff tab.
     var row = function (it, btn) {
       return '<div class="arow"><span>' + esc(it.s.name) + ' <small>' + esc(it.s.skills.join(', ') || 'No booth types') + ' · ' + it.n + ' job' + (it.n === 1 ? '' : 's') + ' this week' +
         (it.reason && btn ? ' · ' + esc(it.reason) : '') + '</small></span>' +
@@ -566,7 +565,7 @@
     if (isAdmin) {
       if (!S.jobs || !S.overview) return html + '<div class="card"><p class="empty">Loading...</p></div>';
       if (!S.schedStaff && S.overview.staff.length) S.schedStaff = S.overview.staff[0].email;
-      html += '<div class="toolbar"><select id="schedwho">' + S.overview.staff.slice().sort(function (a, b) { return a.name.localeCompare(b.name); }).map(function (s) {
+      html += '<div class="toolbar"><select id="schedwho">' + S.overview.staff.map(function (s) {
         return '<option value="' + esc(s.email) + '"' + (s.email === S.schedStaff ? ' selected' : '') + '>' + esc(s.name) + '</option>'; }).join('') + '</select></div>';
       today = S.jobs.dates[0];
       jobs = [];
@@ -738,7 +737,7 @@
     if (S.editing) html += staffForm(S.editing);
     else html += '<div class="toolbar"><button class="btn" id="add">Add person</button></div>';
     html += '<div class="card"><table class="list"><thead><tr><th>Name</th><th>Booth types</th><th>Status</th><th></th></tr></thead><tbody>';
-    S.staff.slice().sort(function (a, b) { return (b.active - a.active) || a.name.localeCompare(b.name); }).forEach(function (s) {
+    S.staff.slice().sort(function (a, b) { return b.active - a.active; }).forEach(function (s) {
       html += '<tr><td><strong>' + esc(s.name) + '</strong><br><span class="sub" style="font-size:12px">' + esc(s.email) + '</span></td><td>' +
         (s.skills.length ? s.skills.map(function (k) { return '<span class="pill">' + esc(k) + '</span>'; }).join('') : '<span class="sub">None</span>') + '</td><td>' +
         (s.role === 'admin' ? '<span class="pill admin">Admin</span>' : '') + (s.active ? '' : '<span class="pill off">Inactive</span>') +
