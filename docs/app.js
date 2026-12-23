@@ -396,6 +396,16 @@
     var m = String(v || '').match(/^(\d{4}-\d\d-\d\d)[ T](\d\d:\d\d)/);
     return m ? fmtDay(m[1]) + ' ' + fmtDM(m[1]) + ', ' + fmtTime(m[2]) : String(v || '');
   }
+  // When the app sent the invite. People added straight in Google Calendar have no recorded time.
+  function invitedText(x) { return x.invitedAt ? 'Invited at ' + fmtStamp(x.invitedAt) : 'Invite time not recorded'; }
+  // One line per person on the closed job card, so nobody has to open the job to see status, gender or invite time.
+  function jobStaffLines(j) {
+    var txt = { accepted: 'Accepted', invited: 'Awaiting reply', maybe: 'Replied maybe', declined: 'Declined' };
+    return j.staff.map(function (x) {
+      var s = S.overview.staff.filter(function (p) { return p.email === x.email; })[0];
+      return '<div class="meta" style="margin-top:4px"><strong style="color:var(--ink)">' + esc(x.name) + '</strong>' + genderTag(s) + ' ' + (txt[x.status] || txt.invited) + ' · ' + esc(invitedText(x)) + '</div>';
+    }).join('');
+  }
   function jobCounts(j) {
     var acc = 0, wait = 0;
     j.staff.forEach(function (x) { if (x.status === 'accepted') acc++; else if (x.status !== 'declined') wait++; });
@@ -447,6 +457,7 @@
         '<small>' + slotText(j) + '</small></div><div><div class="t">' + esc(j.title) + '</div><div class="meta">' + time +
         (j.location ? ' · ' + esc(j.location) : '') + ' · ' + (j.services.length ? esc(j.services.join(', ')) : 'No service listed') + (j.needed ? ' · needs ' + j.needed : '') + '</div>' +
         (j.serviceFound ? '' : '<div class="warnline">No booth type recognised in the "Services:" line, so all staff are shown.</div>') +
+        (open ? '' : jobStaffLines(j)) +
         '</div><div>' + jobPill(j) + '</div></div>';
       if (open) html += allocPanel(j, wks[S.jobWeek]);
     });
@@ -467,7 +478,7 @@
     if (!j.staff.length) html += '<div class="arow"><small>Nobody yet.</small></div>';
     j.staff.forEach(function (x) {
       var key = j.id + '|' + x.email, st = statusTxt[x.status] || statusTxt.invited;
-      html += '<div class="arow"><span>' + esc(x.name) + genderTag(byEmail[x.email]) + '</span><span style="display:flex;gap:8px;align-items:center"><span class="st ' + st[0] + '">' + st[1] + '</span>' +
+      html += '<div class="arow" style="flex-wrap:wrap"><span>' + esc(x.name) + genderTag(byEmail[x.email]) + ' <small>' + esc(invitedText(x)) + '</small></span><span style="display:flex;gap:8px;align-items:center"><span class="st ' + st[0] + '">' + st[1] + '</span>' +
         (x.status === 'declined' ? '<button class="btn ghost small" data-alloc="' + esc(x.email) + '">Invite again</button>'
           : '<button class="btn ghost small" data-rm="' + esc(x.email) + '">' + (S.confirmRemove === key ? 'Confirm remove' : 'Remove') + '</button>') + '</span></div>';
     });
