@@ -11,8 +11,8 @@
     view: '', refreshing: 0, booting: false, mineWeek: 0,
     mine: null, draft: {}, dirty: false,
     overview: null, staff: null,
-    jobs: null, jobWeek: 0, openJob: null, jobShowAll: false, confirmRemove: '', confirmAnyway: '', showOthers: false,
-    gridWeek: 0, gridSkill: '', freeDate: '', freeBlock: '', freeSkill: '',
+    jobs: null, jobWeek: 0, openJob: null, jobShowAll: false, jobGender: '', confirmRemove: '', confirmAnyway: '', showOthers: false,
+    gridWeek: 0, gridSkill: '', gridGender: '', freeDate: '', freeBlock: '', freeSkill: '', freeGender: '',
     editing: null,
     schedStaff: '', mySched: null
   };
@@ -371,8 +371,13 @@
     return '<select id="' + id + '"><option value="">All booth types</option>' +
       S.config.skills.map(function (s) { return '<option' + (s === val ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('') + '</select>';
   }
-  function staffFiltered(skill) {
-    return S.overview.staff.filter(function (s) { return !skill || s.skills.indexOf(skill) >= 0; });
+  function genderSelect(id, val) {
+    return '<select id="' + id + '" aria-label="Filter by male or female"><option value="">Male and female</option>' +
+      ['Female', 'Male'].map(function (g) { return '<option value="' + g + '"' + (g === val ? ' selected' : '') + '>' + g + ' only</option>'; }).join('') + '</select>';
+  }
+  function genderTag(s) { return s && s.gender ? ' <span class="pill">' + esc(s.gender) + '</span>' : ''; }
+  function staffFiltered(skill, gender) {
+    return S.overview.staff.filter(function (s) { return (!skill || s.skills.indexOf(skill) >= 0) && (!gender || s.gender === gender); });
   }
   function state(email, d, k) {
     var o = S.overview, a = (o.avail[email] || {})[d], b = ((o.booked[email] || {})[d] || {})[k];
@@ -457,11 +462,12 @@
   function allocPanel(j, wk) {
     var o = S.overview;
     var statusTxt = { accepted: ['ok', 'Accepted'], invited: ['wa', 'Invite sent, awaiting reply'], maybe: ['wa', 'Replied maybe'], declined: ['dg', 'Declined, taken off the invite'] };
+    var byEmail = {}; o.staff.forEach(function (s) { byEmail[s.email] = s; });
     var html = '<div class="alloc"><h3>Allocated</h3>';
     if (!j.staff.length) html += '<div class="arow"><small>Nobody yet.</small></div>';
     j.staff.forEach(function (x) {
       var key = j.id + '|' + x.email, st = statusTxt[x.status] || statusTxt.invited;
-      html += '<div class="arow"><span>' + esc(x.name) + '</span><span style="display:flex;gap:8px;align-items:center"><span class="st ' + st[0] + '">' + st[1] + '</span>' +
+      html += '<div class="arow"><span>' + esc(x.name) + genderTag(byEmail[x.email]) + '</span><span style="display:flex;gap:8px;align-items:center"><span class="st ' + st[0] + '">' + st[1] + '</span>' +
         (x.status === 'declined' ? '<button class="btn ghost small" data-alloc="' + esc(x.email) + '">Invite again</button>'
           : '<button class="btn ghost small" data-rm="' + esc(x.email) + '">' + (S.confirmRemove === key ? 'Confirm remove' : 'Remove') + '</button>') + '</span></div>';
     });
@@ -470,6 +476,7 @@
     var pool = o.staff.filter(function (s) { return !taken[s.email]; });
     var filtered = j.skills.length && !S.jobShowAll;
     if (filtered) pool = pool.filter(function (s) { return s.skills.some(function (k) { return j.skills.indexOf(k) >= 0; }); });
+    if (S.jobGender) pool = pool.filter(function (s) { return s.gender === S.jobGender; });
 
     var full = [], part = [], other = [];
     pool.forEach(function (s) {
@@ -488,15 +495,17 @@
     });
     // No sorting here: each group keeps the preference order, which is the row order in the Sheet's Staff tab.
     var row = function (it, btn) {
-      return '<div class="arow"><span>' + esc(it.s.name) + ' <small>' + esc(it.s.skills.join(', ') || 'No booth types') + ' · ' + it.n + ' job' + (it.n === 1 ? '' : 's') + ' this week' +
+      return '<div class="arow"><span>' + esc(it.s.name) + genderTag(it.s) + ' <small>' + esc(it.s.skills.join(', ') || 'No booth types') + ' · ' + it.n + ' job' + (it.n === 1 ? '' : 's') + ' this week' +
         (it.reason && btn ? ' · ' + esc(it.reason) : '') + '</small></span>' +
         (btn ? '<button class="btn small" data-alloc="' + esc(it.s.email) + '">Allocate</button>'
              : '<span style="display:flex;gap:8px;align-items:center"><small>' + esc(it.reason) + '</small><button class="btn ghost small" data-anyway="' + esc(it.s.email) + '">' +
                (S.confirmAnyway === j.id + '|' + it.s.email ? 'Confirm allocate' : 'Allocate anyway') + '</button></span>') + '</div>';
     };
 
-    if (j.skills.length) html += '<div class="toolbar" style="margin:12px 0 0"><span class="sub" style="margin:0">' + (filtered ? 'Showing staff tagged ' + esc(j.skills.join(' or ')) + '.' : 'Showing all staff.') +
-      '</span><button class="linkbtn" id="jall">' + (filtered ? 'Show all staff' : 'Only ' + esc(j.skills.join(' or '))) + '</button></div>';
+    html += '<div class="toolbar" style="margin:12px 0 0">' + genderSelect('jgender', S.jobGender);
+    if (j.skills.length) html += '<span class="sub" style="margin:0">' + (filtered ? 'Showing staff tagged ' + esc(j.skills.join(' or ')) + '.' : 'Showing all staff.') +
+      '</span><button class="linkbtn" id="jall">' + (filtered ? 'Show all staff' : 'Only ' + esc(j.skills.join(' or '))) + '</button>';
+    html += '</div>';
     if (!j.slots.length) {
       html += '<h3>Outside roster hours, check with staff first</h3>' + (part.map(function (it) { return row(it, true); }).join('') || '<div class="arow"><small>Nobody to show.</small></div>');
     } else {
@@ -517,11 +526,12 @@
     if (!S.jobs) return;
     document.querySelectorAll('[data-jw]').forEach(function (b) { b.onclick = function () { S.jobWeekPicked = true; S.jobWeek = +b.getAttribute('data-jw'); S.openJob = null; render(); }; });
     document.querySelectorAll('[data-job]').forEach(function (b) {
-      b.onclick = function () { var id = b.getAttribute('data-job'); S.openJob = S.openJob === id ? null : id; S.confirmRemove = ''; S.showOthers = false; S.jobShowAll = false; keepScroll(render); };
+      b.onclick = function () { var id = b.getAttribute('data-job'); S.openJob = S.openJob === id ? null : id; S.confirmRemove = ''; S.showOthers = false; S.jobShowAll = false; S.jobGender = ''; keepScroll(render); };
     });
     var job = S.jobs.jobs.filter(function (j) { return j.id === S.openJob; })[0];
     if (!job) return;
     var all = $('#jall'); if (all) all.onclick = function () { S.jobShowAll = !S.jobShowAll; keepScroll(render); };
+    var jg = $('#jgender'); if (jg) jg.onchange = function () { S.jobGender = jg.value; keepScroll(render); };
     var oth = $('#jothers'); if (oth) oth.onclick = function () { S.showOthers = !S.showOthers; keepScroll(render); };
     var nameOf = function (email) { var s = S.overview.staff.filter(function (x) { return x.email === email; })[0]; return s ? s.name : email; };
     document.querySelectorAll('[data-alloc]').forEach(function (b) {
@@ -607,12 +617,12 @@
     var o = S.overview;
     if (!o) return '<div class="card"><p class="empty">Loading...</p></div>';
     var wks = weeks(o.dates), wk = wks[S.gridWeek] || wks[0];
-    var staff = staffFiltered(S.gridSkill);
+    var staff = staffFiltered(S.gridSkill, S.gridGender);
     var html = '<h1>Availability grid</h1>' + syncBar() +
       '<div class="toolbar"><div class="chips">' + wks.map(function (w, i) {
         return '<button class="chip' + (i === S.gridWeek ? ' on' : '') + '" data-wk="' + i + '">' + (i === 0 ? 'This week' : 'w/c ' + fmtDM(w[0])) + '</button>'; }).join('') +
-      '</div>' + skillSelect('gskill', S.gridSkill) + '</div>';
-    if (!staff.length) return html + '<div class="card"><p class="empty">No rostered staff yet. Add them on the Staff tab.</p></div>';
+      '</div>' + skillSelect('gskill', S.gridSkill) + genderSelect('ggender', S.gridGender) + '</div>';
+    if (!staff.length) return html + '<div class="card"><p class="empty">' + (o.staff.length ? 'Nobody matches these filters.' : 'No rostered staff yet. Add them on the Staff tab.') + '</p></div>';
     var inWin = {}; o.dates.forEach(function (d) { inWin[d] = true; });
     wk = fullWeek(wk);
     html += '<div class="gridwrap"><table class="grid"><thead><tr><th>Staff</th>' + wk.map(function (d) {
@@ -664,6 +674,7 @@
     });
     document.querySelectorAll('[data-wk]').forEach(function (b) { b.onclick = function () { S.gridWeek = +b.getAttribute('data-wk'); render(); }; });
     var sk = $('#gskill'); if (sk) sk.onchange = function () { S.gridSkill = sk.value; render(); };
+    var gg = $('#ggender'); if (gg) gg.onchange = function () { S.gridGender = gg.value; render(); };
   }
 
   // ------------------------------------------------------------ admin: who's free
@@ -674,12 +685,12 @@
       '<select id="fdate">' + o.dates.map(function (d) { return '<option value="' + d + '"' + (d === S.freeDate ? ' selected' : '') + '>' + fmtLong(d) + '</option>'; }).join('') + '</select>' +
       '<select id="fblock"><option value="">Any block</option>' + S.config.blocks.map(function (b) {
         return '<option value="' + b.key + '"' + (b.key === S.freeBlock ? ' selected' : '') + '>' + b.label + ' (' + BLOCK_HINT[b.key] + ')</option>'; }).join('') + '</select>' +
-      skillSelect('fskill', S.freeSkill) + '</div>';
+      skillSelect('fskill', S.freeSkill) + genderSelect('fgender', S.freeGender) + '</div>';
 
     var groups = { free: [], booked: [], no: [], unfilled: [] };
     var d = S.freeDate;
     var ks = S.freeBlock ? [S.freeBlock] : keys();
-    staffFiltered(S.freeSkill).forEach(function (s) {
+    staffFiltered(S.freeSkill, S.freeGender).forEach(function (s) {
       var states = ks.map(function (k) { return { k: k, st: state(s.email, d, k) }; });
       var freeK = states.filter(function (x) { return x.st === 'a'; }).map(function (x) { return blockLabel(x.k); });
       var bookedK = states.filter(function (x) { return x.st === 'b' || x.st === 'x'; });
@@ -702,6 +713,7 @@
     $('#fdate').onchange = function () { S.freeDate = this.value; render(); };
     $('#fblock').onchange = function () { S.freeBlock = this.value; render(); };
     $('#fskill').onchange = function () { S.freeSkill = this.value; render(); };
+    $('#fgender').onchange = function () { S.freeGender = this.value; render(); };
   }
 
   // ------------------------------------------------------------ admin: gaps & conflicts
@@ -736,9 +748,9 @@
     var html = '<h1>Staff</h1><p class="sub">Login email must match the email you invite to job events in Google Calendar.</p>';
     if (S.editing) html += staffForm(S.editing);
     else html += '<div class="toolbar"><button class="btn" id="add">Add person</button></div>';
-    html += '<div class="card"><table class="list"><thead><tr><th>Name</th><th>Booth types</th><th>Status</th><th></th></tr></thead><tbody>';
+    html += '<div class="card"><table class="list"><thead><tr><th>Name</th><th>Male / Female</th><th>Booth types</th><th>Status</th><th></th></tr></thead><tbody>';
     S.staff.slice().sort(function (a, b) { return b.active - a.active; }).forEach(function (s) {
-      html += '<tr><td><strong>' + esc(s.name) + '</strong><br><span class="sub" style="font-size:12px">' + esc(s.email) + '</span></td><td>' +
+      html += '<tr><td><strong>' + esc(s.name) + '</strong><br><span class="sub" style="font-size:12px">' + esc(s.email) + '</span></td><td>' + (s.gender ? esc(s.gender) : '<span class="sub">Not set</span>') + '</td><td>' +
         (s.skills.length ? s.skills.map(function (k) { return '<span class="pill">' + esc(k) + '</span>'; }).join('') : '<span class="sub">None</span>') + '</td><td>' +
         (s.role === 'admin' ? '<span class="pill admin">Admin</span>' : '') + (s.active ? '' : '<span class="pill off">Inactive</span>') +
         (s.rostered ? '' : '<span class="pill">Not rostered</span>') + '</td><td style="text-align:right"><button class="btn ghost small" data-edit="' + esc(s.email) + '">Edit</button></td></tr>';
@@ -750,6 +762,8 @@
     return '<form class="card" id="sform"><h2>' + (isNew ? 'Add person' : 'Edit ' + esc(s.name)) + '</h2>' +
       '<div class="row2"><div><label for="sn">Name</label><input id="sn" type="text" value="' + esc(s.name || '') + '"></div>' +
       '<div><label for="se">Email (login)</label><input id="se" type="email" value="' + esc(s.email || '') + '"' + (isNew ? '' : ' readonly') + '></div></div>' +
+      '<label for="sgender">Male / Female</label><select id="sgender">' + ['', 'Female', 'Male'].map(function (g) {
+        return '<option value="' + g + '"' + (g === (s.gender || '') ? ' selected' : '') + '>' + (g || 'Not set') + '</option>'; }).join('') + '</select>' +
       '<label>Booth types</label><div class="checks">' + S.config.skills.map(function (k) {
         return '<label><input type="checkbox" name="sk" value="' + esc(k) + '"' + ((s.skills || []).indexOf(k) >= 0 ? ' checked' : '') + '> ' + esc(k) + '</label>'; }).join('') + '</div>' +
       '<label>Access</label><div class="checks">' +
@@ -775,7 +789,7 @@
     f.onsubmit = function (e) {
       e.preventDefault();
       var payload = {
-        name: $('#sn').value, email: $('#se').value,
+        name: $('#sn').value, email: $('#se').value, gender: $('#sgender').value,
         skills: Array.prototype.map.call(document.querySelectorAll('input[name=sk]:checked'), function (x) { return x.value; }),
         role: $('#sadmin').checked ? 'admin' : 'staff', rostered: $('#sroster').checked, active: $('#sactive').checked,
         password: $('#spw').value || undefined
